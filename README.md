@@ -63,7 +63,7 @@ social.set_twitter_oauth2(os.environ['X_CLIENT_ID'], os.environ['X_CLIENT_SECRET
 social.post({'post': 'Hello from my own X app', 'platforms': ['twitter']})
 ```
 
-`set_twitter_oauth2(client_id, client_secret)` sends the `X-Twitter-OAuth2-Client-Id` and `X-Twitter-OAuth2-Client-Secret` headers. It raises `ValueError` if either value is `None`, empty, not a string, or contains a space, line break or non-ASCII character, so `set_twitter_oauth2` never sends half a pair or an empty header. `clear_twitter_oauth2()` stops sending them. Both return the instance, so you can chain them.
+`set_twitter_oauth2(client_id, client_secret)` sends the `X-Twitter-OAuth2-Client-Id` and `X-Twitter-OAuth2-Client-Secret` headers. It raises `ValueError` if either value is `None`, empty or not a string, or has a space, line break or non-ASCII character. So it never sends half a pair or an empty header. `clear_twitter_oauth2()` stops sending them. Both return the instance, so you can chain them.
 
 Keep the Client Secret in an environment variable or a secret manager, and never commit it.
 
@@ -91,7 +91,7 @@ social.clear_twitter_byo().set_twitter_oauth2(os.environ['X_CLIENT_ID'], os.envi
 
 On the first X request that carries only the OAuth 2.0 pair, Ayrshare moves that X account to OAuth 2.0. Soon after, it moves your other X accounts linked with the same X app in the background, so one request can move them all. Most accounts don't need to link X again. If an account can't move, the request returns `419` and the `message` says why.
 
-- **Check your keys with one request.** If Ayrshare can't move the account, nothing moves and the request fails. If it returns `419` or `556`, switch back with `social.clear_twitter_oauth2().set_twitter_byo(api_key, api_secret)` to keep posting. Check your Client ID and Client Secret before you try again.
+- **Check your keys with one request.** If Ayrshare can't move the account, nothing moves and the request fails. If it returns `419` or `556`, switch back with `social.clear_twitter_oauth2().set_twitter_byo(api_key, api_secret)` to keep posting. Check your Client ID and Client Secret, then wait about 15 minutes before you try again. If the `message` says X operations require your own API credentials, send one X request with the API Key pair, then try the Client ID pair again.
 - **Use the same X app.** A Client ID from a different X app returns `419` and doesn't move the account. That account must link X again with the new app.
 - **Don't rotate the Client Secret after you move.** Every account that moved stops working with a new secret and must link X again. If you need a new Client Secret, create it before you switch.
 
@@ -492,7 +492,7 @@ url = session['url'] # Send this to your user. Treat it like a password.
 session_id = session['sessionId'] # Keep this to check or revoke the link.
 ```
 
-A `profileKey` is sent as the `Profile-Key` header for that call only, never in the body. The method raises `ValueError` before any request if there is no Profile-Key, or if it has a space, line break or non-ASCII character.
+A `profileKey` is sent as the `Profile-Key` header for that call only, never in the body. Pass it as `profileKey`: other spellings raise `ValueError`. The method raises `ValueError` before any request if there is no Profile-Key, or if it has a space, line break or non-ASCII character.
 
 ### Get a Link Session
 
@@ -523,6 +523,8 @@ generateJWTResponse = social.generateJWT({
 ```
 
 `privateKey` is no longer needed: the API accepts and ignores it, so existing code keeps working. `domain` is optional.
+
+The link is for the `profileKey` in the body. On that request, the SDK leaves off the Profile-Key set with `setProfileKey`, because the API would use it instead.
 
 ### Update Profile
 

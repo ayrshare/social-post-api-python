@@ -111,6 +111,25 @@ def _link_headers(headers, data):
     return {name: value for name, value in headers.items() if name.lower() not in drop}
 
 
+# The body fields the API reads a User Profile key from. The API prefers a
+# Profile-Key header over all of them.
+_BODY_PROFILE_KEY_FIELDS = ('profileKey', 'profileKeys', 'profilekey', 'profilekeys')
+
+
+def _jwt_headers(headers, data):
+    """The headers for one generateJWT call.
+
+    The X headers follow _link_headers. When the body names a User Profile,
+    the Profile-Key header is left off, because the API would use the header
+    and link a different profile than the one in the body.
+    """
+    headers = _link_headers(headers, data)
+    if isinstance(data, dict) and any(data.get(field) for field in _BODY_PROFILE_KEY_FIELDS):
+        headers = dict(headers)
+        _remove_headers(headers, ('Profile-Key',))
+    return headers
+
+
 # A link session ID is the 64-character lower-case hexadecimal ID the API
 # returns. Checking it keeps any other value out of the request path.
 _LINK_SESSION_ID = re.compile(r'[0-9a-f]{64}')
@@ -134,6 +153,9 @@ def _link_session_headers(method, headers, options):
     the instance, is checked like the X keys, so a malformed one never reaches
     requests, whose error would include it.
     """
+    for field in _BODY_PROFILE_KEY_FIELDS[1:]:
+        if field in options:
+            raise ValueError(f'{method}: pass the User Profile key as profileKey, not {field}')
     headers = dict(headers)
     if 'profileKey' in options:
         name, value = 'profileKey', options['profileKey']
@@ -374,10 +396,13 @@ class SocialPost:
         this call leaves off the instance's X headers that would compete with
         it. Later requests still send them. See "Linking X accounts" in the README.
 
+        When the body has a profileKey, this call leaves off the instance's
+        Profile-Key header, so the link is for the profile in the body.
+
         The API has deprecated this endpoint, with no removal date, and it keeps
         working. Use createLinkSession for new code.
         """
-        headers = _link_headers(self.headers, data)
+        headers = _jwt_headers(self.headers, data)
         return doPost("profiles/generateJWT", data, headers)
 
     def createLinkSession(self, data=None):

@@ -145,6 +145,25 @@ class CreateLinkSessionTest(MockedHttpTestCase):
         headers, _, _ = self.sent('post')
         self.assertEqual(x_headers(headers), {API_KEY_HEADER: 'ak', API_SECRET_HEADER: 'as'})
 
+    def test_body_client_pair_drops_half_an_api_key_header_pair(self):
+        social = set_oauth1_quietly(profile(), 'ak', '')
+        social.createLinkSession({'twitterClientId': 'body-cid', 'twitterClientSecret': 'body-csec'})
+        headers, _, _ = self.sent('post')
+        self.assertEqual(x_headers(headers), {})
+
+    def test_refuses_other_spellings_of_profile_key(self):
+        for field in ('profileKeys', 'profilekey', 'profilekeys'):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, 'as profileKey, not ' + field):
+                    profile('INSTANCE_KEY').createLinkSession({field: 'OTHER_KEY'})
+                with self.assertRaisesRegex(ValueError, 'as profileKey, not ' + field):
+                    profile().getLinkSession({'sessionId': SESSION_ID, field: 'OTHER_KEY'})
+                with self.assertRaisesRegex(ValueError, 'as profileKey, not ' + field):
+                    profile().revokeLinkSession({'sessionId': SESSION_ID, field: 'OTHER_KEY'})
+        self.requests.post.assert_not_called()
+        self.requests.get.assert_not_called()
+        self.requests.delete.assert_not_called()
+
     def test_half_body_pair_keeps_the_headers_for_the_api_to_refuse(self):
         social = profile().set_twitter_oauth2('cid', 'csec')
         social.createLinkSession({'twitterClientId': 'body-cid'})
@@ -216,6 +235,11 @@ class RevokeLinkSessionTest(MockedHttpTestCase):
         self.assertEqual(headers['Profile-Key'], 'CALL_KEY')
         self.assertNotIn('profileKey', body)
         self.assertEqual(social.headers['Profile-Key'], 'INSTANCE_KEY')
+
+    def test_refuses_a_missing_profile_key(self):
+        with self.assertRaisesRegex(ValueError, 'Profile-Key is required'):
+            SocialPost('API_KEY').revokeLinkSession({'sessionId': SESSION_ID})
+        self.requests.delete.assert_not_called()
 
     def test_refuses_a_malformed_instance_profile_key(self):
         social = SocialPost('API_KEY')

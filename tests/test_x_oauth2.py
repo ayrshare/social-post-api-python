@@ -312,15 +312,17 @@ class GenerateJWTTest(MockedHttpTestCase):
         for name in X_HEADERS:
             self.assertNotIn(name, headers)
         self.assertEqual(headers['Authorization'], 'Bearer API_KEY')
-        self.assertEqual(headers['Profile-Key'], 'PK')
+        # The body names the profile, so the instance's Profile-Key stays off too.
+        self.assertNotIn('Profile-Key', headers)
         self.assertEqual(payload['twitterClientId'], 'body-cid')
         self.assertEqual(payload['twitterClientSecret'], 'body-csec')
 
-        # The instance keeps its pair for later requests.
+        # The instance keeps its pair and Profile-Key for later requests.
         self.assertEqual(social.headers[CLIENT_ID_HEADER], 'cid')
         social.post({'post': 'hi', 'platforms': ['twitter']})
         headers, _, _ = self.sent('post')
         self.assertEqual(headers[CLIENT_ID_HEADER], 'cid')
+        self.assertEqual(headers['Profile-Key'], 'PK')
 
     def test_body_client_pair_keeps_a_complete_api_key_header_pair(self):
         # The API uses the body Client ID pair, or the API Key pair when it
@@ -404,3 +406,38 @@ class GenerateJWTTest(MockedHttpTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class GenerateJWTProfileKeyTest(MockedHttpTestCase):
+    def test_body_profile_key_leaves_the_instance_profile_key_off_that_call_only(self):
+        social = SocialPost('API_KEY').setProfileKey('INSTANCE_KEY')
+        social.generateJWT({'profileKey': 'BODY_KEY', 'domain': 'd'})
+        headers, _, body = self.sent('post')
+        self.assertNotIn('profile-key', {name.lower() for name in headers})
+        self.assertEqual(body['profileKey'], 'BODY_KEY')
+        self.assertEqual(social.headers['Profile-Key'], 'INSTANCE_KEY')
+
+    def test_other_body_spellings_and_header_case_count_too(self):
+        for field in ('profileKeys', 'profilekey', 'profilekeys'):
+            with self.subTest(field=field):
+                social = SocialPost('API_KEY')
+                social.headers['profile-key'] = 'INSTANCE_KEY'
+                social.generateJWT({field: 'BODY_KEY'})
+                headers, _, _ = self.sent('post')
+                self.assertNotIn('profile-key', {name.lower() for name in headers})
+
+    def test_instance_profile_key_is_kept_without_a_body_profile_key(self):
+        for data in (None, {'domain': 'd'}, {'profileKey': ''}, {'profileKey': None}):
+            with self.subTest(data=data):
+                SocialPost('API_KEY').setProfileKey('INSTANCE_KEY').generateJWT(data)
+                headers, _, _ = self.sent('post')
+                self.assertEqual(headers['Profile-Key'], 'INSTANCE_KEY')
+
+    def test_x_header_rule_still_applies_with_a_body_profile_key(self):
+        social = SocialPost('API_KEY').setProfileKey('INSTANCE_KEY').set_twitter_oauth2('cid', 'csec')
+        social.generateJWT({'profileKey': 'BODY_KEY'})
+        headers, _, _ = self.sent('post')
+        self.assertEqual(x_headers(headers), {CLIENT_ID_HEADER: 'cid', CLIENT_SECRET_HEADER: 'csec'})
+        social.generateJWT({'profileKey': 'BODY_KEY', 'twitterClientId': 'b', 'twitterClientSecret': 'c'})
+        headers, _, _ = self.sent('post')
+        self.assertEqual(x_headers(headers), {})
