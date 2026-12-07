@@ -5,12 +5,20 @@ from ayrshare import SocialPost
 # {
 #   "key": "your-ayrshare-api-key",
 #   "profile_key": "optional — Business Plan profile key; omit if unused",
-#   "twitter_consumer_key": "optional — X Developer App API Key (BYO)",
-#   "twitter_consumer_secret": "optional — X Developer App API Secret Key (BYO)"
+#   "twitter_client_id": "X app OAuth 2.0 Client ID",
+#   "twitter_client_secret": "X app OAuth 2.0 Client Secret",
+#   "twitter_consumer_key": "optional, deprecated: X app API Key (OAuth 1.0a)",
+#   "twitter_consumer_secret": "optional, deprecated: X app API Secret (OAuth 1.0a)"
 # }
 #
-# X/Twitter posting requires BYO consumer credentials on the request (set_twitter_byo).
-# See https://docs.ayrshare.com/dashboard/connect-social-accounts/x-twitter-byo-keys
+# X/Twitter posting needs your own X app's credentials on the request. Every
+# pair in API-KEY.json is sent: the OAuth 2.0 pair (set_twitter_oauth2) and the
+# deprecated OAuth 1.0a pair (set_twitter_byo). With both, an X account still on
+# OAuth 1.0a uses the API Key pair and does not move.
+# WARNING: with only the OAuth 2.0 pair, an X account still on OAuth 1.0a moves
+# to OAuth 2.0 on the first post, and so do your other accounts on the same X
+# app. Don't rotate that app's Client Secret afterwards.
+# See https://docs.ayrshare.com/x-api-setup
 
 print("Loading API-KEY.json...")
 try:
@@ -34,15 +42,28 @@ profile_key = cfg.get("profile_key")
 if profile_key:
     social.setProfileKey(profile_key)
 
+client_id = (cfg.get("twitter_client_id") or "").strip()
+client_secret = (cfg.get("twitter_client_secret") or "").strip()
 ck = (cfg.get("twitter_consumer_key") or "").strip()
 cs = (cfg.get("twitter_consumer_secret") or "").strip()
+# Half a pair is a broken API-KEY.json. Stop before any request: sending only
+# the other pair could move every X account on the app to OAuth 2.0.
+if bool(client_id) != bool(client_secret) or bool(ck) != bool(cs):
+    raise SystemExit(
+        "API-KEY.json has only half of an X key pair. Set both "
+        "twitter_client_id and twitter_client_secret, and both "
+        "twitter_consumer_key and twitter_consumer_secret, or neither of a pair."
+    )
+if client_id and client_secret:
+    social.set_twitter_oauth2(client_id, client_secret)
+    print("X OAuth 2.0 headers enabled (Client ID + Client Secret).")
 if ck and cs:
     social.set_twitter_byo(ck, cs)
-    print("Twitter/X BYO headers enabled (consumer key + secret).")
-else:
+    print("X OAuth 1.0a headers enabled (API Key + API Secret, deprecated).")
+if not (client_id and client_secret) and not (ck and cs):
     print(
-        "WARNING: twitter_consumer_key / twitter_consumer_secret missing — "
-        "X/Twitter requests will fail (BYO is enforced). "
+        "WARNING: twitter_client_id / twitter_client_secret missing. "
+        "X/Twitter requests will fail. "
         "Add both fields to API-KEY.json or use platforms without twitter."
     )
 

@@ -1,7 +1,8 @@
-import requests
+import warnings
 from urllib.parse import urlencode
 
-# base = 'http://localhost:5001/ayrshare-dev/us-central1/api/'
+import requests
+
 base = 'https://api.ayrshare.com/api/'
 
 ERROR_MSG = {
@@ -10,6 +11,104 @@ ERROR_MSG = {
     "message":
     "Wrong parameters. Please verify at https://docs.ayrshare.com/rest-api/endpoints",
 }
+
+# X/Twitter credential headers. See https://docs.ayrshare.com/x-api-setup
+_X_OAUTH2_CLIENT_ID = 'X-Twitter-OAuth2-Client-Id'
+_X_OAUTH2_CLIENT_SECRET = 'X-Twitter-OAuth2-Client-Secret'
+_X_OAUTH1_API_KEY = 'X-Twitter-OAuth1-Api-Key'
+_X_OAUTH1_API_SECRET = 'X-Twitter-OAuth1-Api-Secret'
+
+# The OAuth 2.0 pair's headers, lower-cased.
+_X_OAUTH2_HEADERS = frozenset(name.lower() for name in (
+    _X_OAUTH2_CLIENT_ID,
+    _X_OAUTH2_CLIENT_SECRET,
+))
+
+# Every X credential header the API reads, lower-cased. It includes the
+# optional OAuth 1.0a access token pair, which this SDK has no setter for.
+_X_CREDENTIAL_HEADERS = frozenset(name.lower() for name in (
+    _X_OAUTH2_CLIENT_ID,
+    _X_OAUTH2_CLIENT_SECRET,
+    _X_OAUTH1_API_KEY,
+    _X_OAUTH1_API_SECRET,
+    'X-Twitter-OAuth1-Access-Token',
+    'X-Twitter-OAuth1-Access-Token-Secret',
+))
+
+_X_OAUTH1_DEPRECATION = (
+    "set_twitter_byo() is deprecated: X turns OAuth 1.0a off for every app on "
+    "January 31, 2027. Use set_twitter_oauth2(client_id, client_secret) with "
+    "the same X app's OAuth 2.0 Client ID and Client Secret instead. "
+    "See https://docs.ayrshare.com/x-api-setup"
+)
+
+
+def _legacy_header_value(value):
+    """The value set_twitter_byo sends, or None to send nothing.
+
+    Text (str or bytes) is stripped, and empty text becomes None; the API read
+    an empty header as absent anyway. Any other value, None included, is
+    returned unchanged, as in 1.3.0.
+    """
+    if isinstance(value, (str, bytes)):
+        value = value.strip()
+        return value or None
+    return value
+
+
+def _require_credential(method, name, value):
+    """Return value stripped, or raise ValueError. Never puts the value in the message."""
+    if not isinstance(value, str):
+        raise ValueError(
+            f'{method}: {name} must be a non-empty string, got {type(value).__name__}'
+        )
+    value = value.strip()
+    if not value:
+        raise ValueError(f'{method}: {name} must be a non-empty string, got an empty string')
+    # X keys are printable ASCII with no spaces. Anything else can't go in a
+    # header, and requests would later raise with the value in its message.
+    if not all(33 <= ord(char) <= 126 for char in value):
+        raise ValueError(
+            f'{method}: {name} must not contain spaces, line breaks or non-ASCII characters'
+        )
+    return value
+
+
+def _remove_headers(headers, names):
+    """Remove these header names from a dict, whatever their case."""
+    lowered = {name.lower() for name in names}
+    for key in [key for key in headers if key.lower() in lowered]:
+        del headers[key]
+
+
+def _has_pair(mapping, first, second):
+    """Whether both values are present and truthy, as the API checks."""
+    return bool(mapping.get(first) and mapping.get(second))
+
+
+def _link_headers(headers, data):
+    """The headers generateJWT sends for this body.
+
+    A complete X key pair in the body is used for the link, so the X headers
+    that would compete with it are left off: the same kind of pair in both
+    places makes the API refuse the request (error 434), and a header Client ID
+    pair would win over a body API Key pair. A complete API Key header pair
+    stays on next to a body Client ID pair: the API uses the Client ID pair,
+    or the API Key pair when it can't use OAuth 2.0 for the link.
+    """
+    if not isinstance(data, dict):
+        return headers
+    body_oauth2 = _has_pair(data, 'twitterClientId', 'twitterClientSecret')
+    body_oauth1 = _has_pair(data, 'twitterApiKey', 'twitterApiSecret')
+    if not (body_oauth2 or body_oauth1):
+        return headers
+    drop = _X_CREDENTIAL_HEADERS
+    lowered = {name.lower(): value for name, value in headers.items()}
+    header_oauth1 = _has_pair(lowered, _X_OAUTH1_API_KEY.lower(), _X_OAUTH1_API_SECRET.lower())
+    if header_oauth1 and not body_oauth1:
+        drop = _X_OAUTH2_HEADERS
+    return {name: value for name, value in headers.items() if name.lower() not in drop}
+
 
 def doPost(type, data, headerData):
     if data is None:
@@ -78,20 +177,57 @@ class SocialPost:
             self.headers['Profile-Key'] = PROFILE_KEY
         return self
 
-    def set_twitter_byo(self, api_key, api_secret):
-        """Attach X/Twitter BYO (BYOK) consumer credentials to every subsequent request.
+    def set_twitter_oauth2(self, client_id, client_secret):
+        """Send your X app's OAuth 2.0 Client ID and Client Secret on every later request.
 
-        Required for all X/Twitter operations via Ayrshare (enforced as of
-        March 31, 2026). See https://docs.ayrshare.com/dashboard/connect-social-accounts/x-twitter-byo-keys.
+        Sets the X-Twitter-OAuth2-Client-Id and X-Twitter-OAuth2-Client-Secret
+        headers. X apps created on or after December 1, 2026 can post only
+        with this pair.
+
+        Raises ValueError if either value is missing, empty or not a string
+        (for example None from a missing environment variable), or contains a
+        space, line break or non-ASCII character. A pair set earlier is kept
+        when it raises. Surrounding whitespace is removed.
+
+        Returns self, so calls can be chained.
+        See https://docs.ayrshare.com/x-api-setup
         """
-        self.headers['X-Twitter-OAuth1-Api-Key'] = api_key
-        self.headers['X-Twitter-OAuth1-Api-Secret'] = api_secret
+        client_id = _require_credential('set_twitter_oauth2', 'client_id', client_id)
+        client_secret = _require_credential('set_twitter_oauth2', 'client_secret', client_secret)
+        _remove_headers(self.headers, _X_OAUTH2_HEADERS)
+        self.headers[_X_OAUTH2_CLIENT_ID] = client_id
+        self.headers[_X_OAUTH2_CLIENT_SECRET] = client_secret
+        return self
+
+    def clear_twitter_oauth2(self):
+        """Stop sending the X OAuth 2.0 headers. Does nothing if none are set."""
+        _remove_headers(self.headers, _X_OAUTH2_HEADERS)
+        return self
+
+    def set_twitter_byo(self, api_key, api_secret):
+        """Send your X app's OAuth 1.0a API Key and API Secret on every later request.
+
+        Deprecated: X turns OAuth 1.0a off for every app on January 31, 2027,
+        and X apps created on or after December 1, 2026 can't post with the
+        API Key pair. Use set_twitter_oauth2(client_id, client_secret) instead.
+        This method keeps working until then, and emits a DeprecationWarning.
+
+        Sets the X-Twitter-OAuth1-Api-Key and X-Twitter-OAuth1-Api-Secret
+        headers. None or an empty value is not sent.
+
+        Returns self, so calls can be chained.
+        """
+        warnings.warn(_X_OAUTH1_DEPRECATION, DeprecationWarning, stacklevel=2)
+        for name, value in ((_X_OAUTH1_API_KEY, api_key), (_X_OAUTH1_API_SECRET, api_secret)):
+            value = _legacy_header_value(value)
+            _remove_headers(self.headers, (name,))
+            if value is not None:
+                self.headers[name] = value
         return self
 
     def clear_twitter_byo(self):
-        """Remove any previously-set X/Twitter BYO headers."""
-        self.headers.pop('X-Twitter-OAuth1-Api-Key', None)
-        self.headers.pop('X-Twitter-OAuth1-Api-Secret', None)
+        """Stop sending the X OAuth 1.0a headers. Does nothing if none are set."""
+        _remove_headers(self.headers, (_X_OAUTH1_API_KEY, _X_OAUTH1_API_SECRET))
         return self
 
     def post(self, data, headers=None):
@@ -180,7 +316,16 @@ class SocialPost:
         return doGet("profiles", params, self.headers)
 
     def generateJWT(self, data=None):
-        return doPost("profiles/generateJWT", data, self.headers)
+        """Create a linking URL. See https://www.ayrshare.com/docs/apis/profiles/generate-jwt
+
+        X keys for the link can come from this instance's headers or from the
+        body (twitterClientId and twitterClientSecret, or the deprecated
+        twitterApiKey and twitterApiSecret). When the body has a complete pair,
+        this call leaves off the instance's X headers that would compete with
+        it. Later requests still send them. See "Linking X accounts" in the README.
+        """
+        headers = _link_headers(self.headers, data)
+        return doPost("profiles/generateJWT", data, headers)
     
     def unlinkSocial(self, data=None):
         return doDelete("profiles/social", data, self.headers)
