@@ -8,7 +8,8 @@
 - `set_twitter_byo` no longer sends an empty or whitespace-only header, and removes surrounding whitespace. Before, an empty value went out as an empty header, which the API read as absent, and a value with leading whitespace made every request raise `InvalidHeader`.
 - `clear_twitter_byo` removes its headers even if the header name uses different capital letters.
 - `generateJWT` uses a complete X key pair passed in the body (`twitterClientId` and `twitterClientSecret`, or `twitterApiKey` and `twitterApiSecret`) for the link, and leaves off the instance's X headers that would compete with it on that request. Before, a pair of the same kind in the headers made the API refuse the request with error `434`, and a Client ID pair in the headers won over an API Key pair in the body.
-- README: X/Twitter section rewritten for OAuth 2.0, with how to move from the API Key pair and what happens when both pairs are sent.
+- Added `createLinkSession(data)`, `getLinkSession(params)` and `revokeLinkSession(data)` for the link session endpoints, the recommended way to create a linking URL. A link session needs no private key, and you can check or revoke it before it expires. A `profileKey` passed to these methods is sent as the `Profile-Key` header for that call only. `createLinkSession` handles X keys in the body the same way as `generateJWT`. The API has deprecated `generateJWT`, with no removal date. It keeps working and the SDK doesn't warn about it.
+- README: X/Twitter section rewritten for OAuth 2.0, with how to move from the API Key pair and what happens when both pairs are sent. New sections for the link session methods.
 
 No method was removed and no arguments changed. The only new failure is the warning, in builds that treat warnings as errors.
 

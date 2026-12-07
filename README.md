@@ -103,27 +103,25 @@ If you set both pairs, the SDK sends all four headers and Ayrshare picks the pai
 | --- | --- |
 | Linked with OAuth 2.0 | The Client ID and Client Secret. They must match the app the account was linked with. The API Key pair is not checked. |
 | Linked with OAuth 1.0a | The API Key and API Secret. That request **does not move** the account to OAuth 2.0. The account still moves when another of your accounts on the same X app moves. |
-| New link with `generateJWT` | The Client ID and Client Secret. |
+| New link with `createLinkSession` or `generateJWT` | The Client ID and Client Secret. |
 
 To move your accounts, send only the OAuth 2.0 pair.
 
 #### Linking X accounts
 
-`generateJWT` sends the same headers, so on an instance with `set_twitter_oauth2`, the linking URL uses your X app with no extra fields. You can instead pass the pair in the body as `twitterClientId` and `twitterClientSecret`, for example to create links for different X apps from one instance:
+`createLinkSession` and `generateJWT` send the same headers, so on an instance with `set_twitter_oauth2`, the linking URL uses your X app with no extra fields. You can instead pass the pair in the body as `twitterClientId` and `twitterClientSecret`, for example to create links for different X apps from one instance:
 
 ``` python
 import os
 
-social.generateJWT({
-    'domain': 'mydomain',
-    'privateKey': 'private key data...',
+social.createLinkSession({
     'profileKey': 'JI9s-kJII-9283-OMKM',
     'twitterClientId': os.environ['X_CLIENT_ID'],
     'twitterClientSecret': os.environ['X_CLIENT_SECRET'],
 })
 ```
 
-When the body has a complete pair, the link uses it. On that request, `generateJWT` leaves off the instance's X headers that would compete with it, so the API doesn't refuse a duplicate pair (error `434`). This includes the deprecated `twitterApiKey` and `twitterApiSecret` body fields. Later requests still send the headers.
+When the body has a complete pair, the link uses it. On that request, the SDK leaves off the instance's X headers that would compete with it, so the API doesn't refuse a duplicate pair (error `434`). This includes the deprecated `twitterApiKey` and `twitterApiSecret` body fields. Later requests still send the headers.
 
 After the user links X, every X request still needs the headers.
 
@@ -132,7 +130,7 @@ After the user links X, every X request still needs the headers.
 - `code: 419`: Ayrshare couldn't use the X credentials on the request. For example, none or only half a pair were sent, they don't match the X app the account was linked with, or X refused to move the account to OAuth 2.0. The `message` says which.
 - `code: 556`: X is briefly unavailable. Try again later.
 - `code: 272`: Ayrshare couldn't verify the X account with your keys, for example after the Client Secret was rotated. The `message` says what to do. Often the account must link X again.
-- `code: 188` from `generateJWT`: the Client ID pair for the link is incomplete or not valid, for example only `twitterClientId` was sent. The `message` says which.
+- `code: 188` from `createLinkSession` or `generateJWT`: the Client ID pair for the link is incomplete or not valid, for example only `twitterClientId` was sent. The `message` says which.
 
 ### History, Post, Delete Example
 
@@ -479,17 +477,52 @@ deleteProfileResponse = social.deleteProfile({
   })
 ```
 
+### Create a Link Session
+
+Create a URL your user opens to link their social accounts to a User Profile. This is the recommended way to create a linking URL: it needs no private key, and you can check or revoke the link before it expires. See the [create link session endpoint](https://www.ayrshare.com/docs/apis/profiles/create-link-session) for more details. For X, see [Linking X accounts](#linking-x-accounts).
+
+``` python
+profile_key = 'JI9s-kJII-9283-OMKM'
+
+session = social.createLinkSession({
+    'profileKey': profile_key, # Optional: the User Profile. Defaults to the key set with setProfileKey.
+    'expiresIn': 60, # Optional: minutes until the link expires. Requires the Max Pack.
+})
+url = session['url'] # Send this to your user. Treat it like a password.
+session_id = session['sessionId'] # Keep this to check or revoke the link.
+```
+
+A `profileKey` is sent as the `Profile-Key` header for that call only, never in the body. The method raises `ValueError` before any request if there is no Profile-Key, or if it has a space, line break or non-ASCII character.
+
+### Get a Link Session
+
+Check whether the link is `pending`, `active`, `expired` or `revoked`, and which networks your user connected with it. See the [get link session endpoint](https://www.ayrshare.com/docs/apis/profiles/get-link-session) for more details.
+
+``` python
+state = social.getLinkSession({'sessionId': session_id, 'profileKey': profile_key})
+```
+
+### Revoke a Link Session
+
+Stop a link from working before it expires. Revoking twice succeeds, so a retry is safe. Accounts already connected stay connected. See the [revoke link session endpoint](https://www.ayrshare.com/docs/apis/profiles/revoke-link-session) for more details.
+
+``` python
+social.revokeLinkSession({'sessionId': session_id, 'profileKey': profile_key})
+```
+
+Like `createLinkSession`, they use the key set with `setProfileKey` when you don't pass a `profileKey`. They raise `ValueError` if `sessionId` isn't the 64-character ID from `createLinkSession`.
+
 ### Generate a JWT URL
 
-Generate a JWT Token and URL used for authorizing a user's access to the Social Account linking page. See the [generate JWT endpoint](https://www.ayrshare.com/docs/apis/profiles/generate-jwt) for more details. For X, see [Linking X accounts](#linking-x-accounts).
+The older way to create a linking URL. The API has deprecated it, with no removal date, and it keeps working. Use `createLinkSession` for new code. See the [generate JWT endpoint](https://www.ayrshare.com/docs/apis/profiles/generate-jwt) for more details. For X, see [Linking X accounts](#linking-x-accounts).
 
 ``` python
 generateJWTResponse = social.generateJWT({
-    'domain': 'mydomain',
-    'privateKey': 'private key data...',
     'profileKey': 'JI9s-kJII-9283-OMKM',
   })
 ```
+
+`privateKey` is no longer needed: the API accepts and ignores it, so existing code keeps working. `domain` is optional.
 
 ### Update Profile
 

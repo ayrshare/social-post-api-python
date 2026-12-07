@@ -1,3 +1,4 @@
+import re
 import warnings
 from urllib.parse import urlencode
 
@@ -108,6 +109,55 @@ def _link_headers(headers, data):
     if header_oauth1 and not body_oauth1:
         drop = _X_OAUTH2_HEADERS
     return {name: value for name, value in headers.items() if name.lower() not in drop}
+
+
+# A link session ID is the 64-character lower-case hexadecimal ID the API
+# returns. Checking it keeps any other value out of the request path.
+_LINK_SESSION_ID = re.compile(r'[0-9a-f]{64}')
+
+
+def _link_session_options(method, options):
+    """The argument of a link-session method: a dict, or None for an empty one."""
+    if options is None:
+        return {}
+    if not isinstance(options, dict):
+        raise TypeError(f'{method}: the argument must be a dict, got {type(options).__name__}')
+    return options
+
+
+def _link_session_headers(method, headers, options):
+    """The headers for a link-session call, with its Profile-Key.
+
+    A profileKey in options is sent as the Profile-Key header for this call
+    only. Once given it must be a usable key, so it never falls back to the
+    instance's key and links the wrong profile. The key, from options or from
+    the instance, is checked like the X keys, so a malformed one never reaches
+    requests, whose error would include it.
+    """
+    headers = dict(headers)
+    if 'profileKey' in options:
+        name, value = 'profileKey', options['profileKey']
+    else:
+        found = [value for key, value in headers.items() if key.lower() == 'profile-key']
+        value = found[-1] if found else None
+        if value is None or (isinstance(value, str) and not value.strip()):
+            raise ValueError(
+                f'{method}: a Profile-Key is required. Pass profileKey or call setProfileKey first'
+            )
+        name = 'Profile-Key'
+    profile_key = _require_credential(method, name, value)
+    _remove_headers(headers, ('Profile-Key',))
+    headers['Profile-Key'] = profile_key
+    return headers
+
+
+def _link_session_id(method, options):
+    session_id = options.get('sessionId')
+    if not isinstance(session_id, str) or not _LINK_SESSION_ID.fullmatch(session_id):
+        raise ValueError(
+            f'{method}: sessionId must be the 64-character ID returned by createLinkSession'
+        )
+    return session_id
 
 
 def doPost(type, data, headerData):
@@ -323,9 +373,72 @@ class SocialPost:
         twitterApiKey and twitterApiSecret). When the body has a complete pair,
         this call leaves off the instance's X headers that would compete with
         it. Later requests still send them. See "Linking X accounts" in the README.
+
+        The API has deprecated this endpoint, with no removal date, and it keeps
+        working. Use createLinkSession for new code.
         """
         headers = _link_headers(self.headers, data)
         return doPost("profiles/generateJWT", data, headers)
+
+    def createLinkSession(self, data=None):
+        """Create a linking URL for one User Profile. See https://www.ayrshare.com/docs/apis/profiles/create-link-session
+
+        The API recommends this over generateJWT: it needs no private key, and
+        you can check the link with getLinkSession and revoke it with
+        revokeLinkSession. Returns the API response, with the sessionId and the
+        url (or a token in connect mode without a network).
+
+        data is the request body, for example expiresIn, allowedSocial or
+        redirect. Two kinds of field are handled by the SDK:
+
+        - profileKey: optional. Sent as the Profile-Key header for this call
+          only, in place of the key set with setProfileKey. It is not sent in
+          the body.
+        - X keys (twitterClientId and twitterClientSecret, or the deprecated
+          twitterApiKey and twitterApiSecret): as with generateJWT, a complete
+          pair in the body leaves off the instance's X headers that would
+          compete with it on this call.
+
+        Raises TypeError if data is not a dict, and ValueError if there is no
+        Profile-Key, or the key (from profileKey or setProfileKey) is not a
+        non-empty string without spaces, line breaks or non-ASCII characters.
+        Your data is not changed.
+        """
+        options = _link_session_options('createLinkSession', data)
+        headers = _link_session_headers('createLinkSession', self.headers, options)
+        body = {key: value for key, value in options.items() if key != 'profileKey'}
+        return doPost("profiles/link-sessions", body, _link_headers(headers, body))
+
+    def getLinkSession(self, params=None):
+        """Get the state of a link session: pending, active, expired or revoked. See https://www.ayrshare.com/docs/apis/profiles/get-link-session
+
+        params: {'sessionId': ...} from createLinkSession, and optionally
+        'profileKey', sent as the Profile-Key header for this call only.
+
+        Raises TypeError if params is not a dict, and ValueError if sessionId
+        is not a 64-character ID, or the Profile-Key is missing or malformed
+        as for createLinkSession.
+        """
+        options = _link_session_options('getLinkSession', params)
+        session_id = _link_session_id('getLinkSession', options)
+        headers = _link_session_headers('getLinkSession', self.headers, options)
+        return doGet("profiles/link-sessions/" + session_id, None, headers)
+
+    def revokeLinkSession(self, data=None):
+        """Revoke a link session, so its linking URL stops working. See https://www.ayrshare.com/docs/apis/profiles/revoke-link-session
+
+        Revoking twice succeeds, so a retry is safe. data: {'sessionId': ...}
+        from createLinkSession, and optionally 'profileKey', sent as the
+        Profile-Key header for this call only.
+
+        Raises TypeError if data is not a dict, and ValueError if sessionId is
+        not a 64-character ID, or the Profile-Key is missing or malformed as
+        for createLinkSession.
+        """
+        options = _link_session_options('revokeLinkSession', data)
+        session_id = _link_session_id('revokeLinkSession', options)
+        headers = _link_session_headers('revokeLinkSession', self.headers, options)
+        return doDelete("profiles/link-sessions/" + session_id, None, headers)
     
     def unlinkSocial(self, data=None):
         return doDelete("profiles/social", data, self.headers)
