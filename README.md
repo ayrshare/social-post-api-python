@@ -79,7 +79,7 @@ social.post({'post': 'Hello from app B', 'platforms': ['twitter']})
 
 #### Moving from the API Key and API Secret (OAuth 1.0a, deprecated)
 
-If you change nothing, your code keeps working until **January 31, 2027**, when X turns OAuth 1.0a off for every app. After that, each X account still on OAuth 1.0a must link X again.
+If you change nothing, your code keeps working until **March 31, 2027**, when X turns OAuth 1.0a off for every app. After that, each X account still on OAuth 1.0a must link X again.
 
 `set_twitter_byo(api_key, api_secret)` and `clear_twitter_byo()` still work. They send the `X-Twitter-OAuth1-Api-Key` and `X-Twitter-OAuth1-Api-Secret` headers. `set_twitter_byo` is deprecated and emits a `DeprecationWarning`. Python can hide this warning. To always see it, run Python with `-W default::DeprecationWarning`.
 

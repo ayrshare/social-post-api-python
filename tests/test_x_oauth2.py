@@ -234,7 +234,7 @@ class DeprecatedSetTwitterByoTest(MockedHttpTestCase):
             social.set_twitter_byo('ak', 'as')
         message = str(caught.warning)
         self.assertIn('set_twitter_oauth2', message)
-        self.assertIn('January 31, 2027', message)
+        self.assertIn('March 31, 2027', message)
         self.assertEqual(caught.filename, __file__)
 
     def test_still_sends_the_oauth1_headers(self):

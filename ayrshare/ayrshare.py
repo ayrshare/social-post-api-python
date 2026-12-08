@@ -38,7 +38,7 @@ _X_CREDENTIAL_HEADERS = frozenset(name.lower() for name in (
 
 _X_OAUTH1_DEPRECATION = (
     "set_twitter_byo() is deprecated: X turns OAuth 1.0a off for every app on "
-    "January 31, 2027. Use set_twitter_oauth2(client_id, client_secret) with "
+    "March 31, 2027. Use set_twitter_oauth2(client_id, client_secret) with "
     "the same X app's OAuth 2.0 Client ID and Client Secret instead. "
     "See https://docs.ayrshare.com/x-api-setup"
 )
@@ -286,7 +286,7 @@ class SocialPost:
     def set_twitter_byo(self, api_key, api_secret):
         """Send your X app's OAuth 1.0a API Key and API Secret on every later request.
 
-        Deprecated: X turns OAuth 1.0a off for every app on January 31, 2027,
+        Deprecated: X turns OAuth 1.0a off for every app on March 31, 2027,
         and X apps created on or after December 1, 2026 can't post with the
         API Key pair. Use set_twitter_oauth2(client_id, client_secret) instead.
         This method keeps working until then, and emits a DeprecationWarning.
