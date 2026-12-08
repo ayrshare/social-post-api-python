@@ -404,10 +404,6 @@ class GenerateJWTTest(MockedHttpTestCase):
         self.assertIn('x-twitter-oauth2-client-id', social.headers)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class GenerateJWTProfileKeyTest(MockedHttpTestCase):
     def test_body_profile_key_leaves_the_instance_profile_key_off_that_call_only(self):
         social = SocialPost('API_KEY').setProfileKey('INSTANCE_KEY')
@@ -441,3 +437,7 @@ class GenerateJWTProfileKeyTest(MockedHttpTestCase):
         social.generateJWT({'profileKey': 'BODY_KEY', 'twitterClientId': 'b', 'twitterClientSecret': 'c'})
         headers, _, _ = self.sent('post')
         self.assertEqual(x_headers(headers), {})
+
+
+if __name__ == '__main__':
+    unittest.main()
