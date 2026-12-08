@@ -1,6 +1,6 @@
 # Social Media APIs for Posting, Scheduling, and Analytics
 
-![Ayrshare logo](https://www.ayrshare.com/wp-content/uploads/2020/08/ayr-logo-2156-reduced.png)
+![Ayrshare](https://raw.githubusercontent.com/ayrshare/social-post-api-python/main/images/ayrshare-logo.png)
 
 The Social Media API is a Python wrapper SDK for [Ayrshare's APIs](https://www.ayrshare.com). While most capabilities are supported, this Python wrapper is not as feature complete as the [REST API](https://www.ayrshare.com/docs/introduction).
 
@@ -24,15 +24,11 @@ To verify your install (no API key required): `python smoke_test.py`
 
 **1.** Create a free [Ayrshare account](https://app.ayrshare.com).
 
-   ![alt Social Accounts Setup](https://www.ayrshare.com/wp-content/uploads/Ayrshare-login.png)
+   ![Create a free Ayrshare account](https://raw.githubusercontent.com/ayrshare/social-post-api-python/main/images/signup.png)
 
 **2.** Enable your social media accounts such as X/Twitter, Facebook, LinkedIn, Reddit, Instagram, Google Business Profile, Telegram, TikTok, or YouTube in the Ayrshare dashboard.
 
-   ![alt Social Accounts Setup](https://www.ayrshare.com/wp-content/uploads/Ayrshare-social-linking.png)
-  
 **3.** Copy your API Key from the Ayrshare dashboard. Used for authentication.
-
-   ![alt API Key](https://www.ayrshare.com/wp-content/uploads/Ayrshare-API-key.png)
 
 **X/Twitter:** Posting to X needs your own X app's OAuth 2.0 Client ID and Client Secret. Use `social.set_twitter_oauth2(client_id, client_secret)`. See [X/Twitter Credentials](#xtwitter-credentials-bring-your-own-keys) below and the [X setup guide](https://docs.ayrshare.com/x-api-setup).
 
