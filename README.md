@@ -492,14 +492,14 @@ url = session['url'] # Send this to your user. Treat it like a password.
 session_id = session['sessionId'] # Keep this to check or revoke the link.
 ```
 
-A `profileKey` is sent as the `Profile-Key` header for that call only, never in the body. Pass it as `profileKey`: other spellings raise `ValueError`. The method raises `ValueError` before any request if there is no Profile-Key, or if it has a space, line break or non-ASCII character.
+A `profileKey` is sent as the `Profile-Key` header for that call only, never in the body. Pass it as `profileKey`: other spellings raise `ValueError`. So does an argument that isn't a dict, for all three link-session methods. The method raises `ValueError` before any request if there is no Profile-Key, or if it has a space, line break or non-ASCII character.
 
 ### Get a Link Session
 
 Check whether the link is `pending`, `active`, `expired` or `revoked`, and which networks your user connected with it. See the [get link session endpoint](https://www.ayrshare.com/docs/apis/profiles/get-link-session) for more details.
 
 ``` python
-state = social.getLinkSession({'sessionId': session_id, 'profileKey': profile_key})
+state = social.getLinkSession({'sessionId': session_id})
 ```
 
 ### Revoke a Link Session
@@ -507,10 +507,10 @@ state = social.getLinkSession({'sessionId': session_id, 'profileKey': profile_ke
 Stop a link from working before it expires. Revoking twice succeeds, so a retry is safe. Accounts already connected stay connected. See the [revoke link session endpoint](https://www.ayrshare.com/docs/apis/profiles/revoke-link-session) for more details.
 
 ``` python
-social.revokeLinkSession({'sessionId': session_id, 'profileKey': profile_key})
+social.revokeLinkSession({'sessionId': session_id})
 ```
 
-Like `createLinkSession`, they use the key set with `setProfileKey` when you don't pass a `profileKey`. They raise `ValueError` if `sessionId` isn't the 64-character ID from `createLinkSession`.
+Getting and revoking need no Profile-Key: the API finds the session by its ID and your API key, and returns `404` for a session that isn't yours. If you pass a `profileKey` or called `setProfileKey`, it is still sent, and the API refuses one that isn't valid (error `144`). They raise `ValueError` if `sessionId` isn't the 64-character ID from `createLinkSession`.
 
 ### Generate a JWT URL
 

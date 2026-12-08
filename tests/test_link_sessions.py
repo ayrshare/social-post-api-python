@@ -116,7 +116,7 @@ class CreateLinkSessionTest(MockedHttpTestCase):
     def test_refuses_a_body_that_is_not_a_dict(self):
         for bad in ([], 'expiresIn=5', 5):
             with self.subTest(bad=bad):
-                with self.assertRaises(TypeError):
+                with self.assertRaisesRegex(ValueError, 'must be a dict'):
                     profile().createLinkSession(bad)
         self.requests.post.assert_not_called()
 
@@ -196,10 +196,24 @@ class GetLinkSessionTest(MockedHttpTestCase):
             profile().getLinkSession()
         self.requests.get.assert_not_called()
 
-    def test_refuses_a_missing_profile_key(self):
-        with self.assertRaisesRegex(ValueError, 'Profile-Key is required'):
-            SocialPost('API_KEY').getLinkSession({'sessionId': SESSION_ID})
-        self.requests.get.assert_not_called()
+    def test_works_without_a_profile_key(self):
+        SocialPost('API_KEY').getLinkSession({'sessionId': SESSION_ID})
+        headers, url, _ = self.sent('get')
+        self.assertIn('/profiles/link-sessions/' + SESSION_ID, url)
+        self.assertNotIn('profile-key', {name.lower() for name in headers})
+
+    def test_drops_a_blank_instance_profile_key(self):
+        social = SocialPost('API_KEY')
+        social.headers['profile-key'] = '   '
+        social.getLinkSession({'sessionId': SESSION_ID})
+        headers, _, _ = self.sent('get')
+        self.assertNotIn('profile-key', {name.lower() for name in headers})
+        self.assertEqual(social.headers['profile-key'], '   ')
+
+    def test_still_sends_the_instance_profile_key(self):
+        profile('INSTANCE_KEY').getLinkSession({'sessionId': SESSION_ID})
+        headers, _, _ = self.sent('get')
+        self.assertEqual(headers['Profile-Key'], 'INSTANCE_KEY')
 
     def test_refuses_a_bad_profile_key_or_argument(self):
         for bad in ('', None, 'K\nEY'):
@@ -208,7 +222,7 @@ class GetLinkSessionTest(MockedHttpTestCase):
                     profile().getLinkSession({'sessionId': SESSION_ID, 'profileKey': bad})
         for bad in (SESSION_ID, [SESSION_ID]):
             with self.subTest(bad=bad):
-                with self.assertRaises(TypeError):
+                with self.assertRaisesRegex(ValueError, 'must be a dict'):
                     profile().getLinkSession(bad)
         self.requests.get.assert_not_called()
 
@@ -236,10 +250,11 @@ class RevokeLinkSessionTest(MockedHttpTestCase):
         self.assertNotIn('profileKey', body)
         self.assertEqual(social.headers['Profile-Key'], 'INSTANCE_KEY')
 
-    def test_refuses_a_missing_profile_key(self):
-        with self.assertRaisesRegex(ValueError, 'Profile-Key is required'):
-            SocialPost('API_KEY').revokeLinkSession({'sessionId': SESSION_ID})
-        self.requests.delete.assert_not_called()
+    def test_works_without_a_profile_key(self):
+        SocialPost('API_KEY').revokeLinkSession({'sessionId': SESSION_ID})
+        headers, url, _ = self.sent('delete')
+        self.assertTrue(url.endswith('/profiles/link-sessions/' + SESSION_ID))
+        self.assertNotIn('profile-key', {name.lower() for name in headers})
 
     def test_refuses_a_malformed_instance_profile_key(self):
         social = SocialPost('API_KEY')
@@ -260,6 +275,6 @@ class RevokeLinkSessionTest(MockedHttpTestCase):
     def test_refuses_a_bad_id_or_argument(self):
         with self.assertRaisesRegex(ValueError, 'sessionId must be'):
             profile().revokeLinkSession({'sessionId': '../' + SESSION_ID[3:]})
-        with self.assertRaises(TypeError):
+        with self.assertRaisesRegex(ValueError, 'must be a dict'):
             profile().revokeLinkSession(SESSION_ID)
         self.requests.delete.assert_not_called()

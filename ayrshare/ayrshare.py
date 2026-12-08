@@ -140,11 +140,11 @@ def _link_session_options(method, options):
     if options is None:
         return {}
     if not isinstance(options, dict):
-        raise TypeError(f'{method}: the argument must be a dict, got {type(options).__name__}')
+        raise ValueError(f'{method}: the argument must be a dict, got {type(options).__name__}')
     return options
 
 
-def _link_session_headers(method, headers, options):
+def _link_session_headers(method, headers, options, required=True):
     """The headers for a link-session call, with its Profile-Key.
 
     A profileKey in options is sent as the Profile-Key header for this call
@@ -152,6 +152,10 @@ def _link_session_headers(method, headers, options):
     instance's key and links the wrong profile. The key, from options or from
     the instance, is checked like the X keys, so a malformed one never reaches
     requests, whose error would include it.
+
+    With required=False and no key at all, the call goes without one. The API
+    finds a session by its ID and your API key, so getting and revoking need
+    no Profile-Key.
     """
     for field in _BODY_PROFILE_KEY_FIELDS[1:]:
         if field in options:
@@ -163,6 +167,9 @@ def _link_session_headers(method, headers, options):
         found = [value for key, value in headers.items() if key.lower() == 'profile-key']
         value = found[-1] if found else None
         if value is None or (isinstance(value, str) and not value.strip()):
+            if not required:
+                _remove_headers(headers, ('Profile-Key',))
+                return headers
             raise ValueError(
                 f'{method}: a Profile-Key is required. Pass profileKey or call setProfileKey first'
             )
@@ -424,8 +431,8 @@ class SocialPost:
           pair in the body leaves off the instance's X headers that would
           compete with it on this call.
 
-        Raises TypeError if data is not a dict, and ValueError if there is no
-        Profile-Key, or the key (from profileKey or setProfileKey) is not a
+        Raises ValueError if data is not a dict, if there is no Profile-Key,
+        or if the key (from profileKey or setProfileKey) is not a
         non-empty string without spaces, line breaks or non-ASCII characters.
         Your data is not changed.
         """
@@ -437,32 +444,34 @@ class SocialPost:
     def getLinkSession(self, params=None):
         """Get the state of a link session: pending, active, expired or revoked. See https://www.ayrshare.com/docs/apis/profiles/get-link-session
 
-        params: {'sessionId': ...} from createLinkSession, and optionally
-        'profileKey', sent as the Profile-Key header for this call only.
+        params: {'sessionId': ...} from createLinkSession. No Profile-Key is
+        needed: the API finds the session by its ID and your API key. A
+        'profileKey' given here, or the key set with setProfileKey, is still
+        sent, and the API refuses one that isn't valid.
 
-        Raises TypeError if params is not a dict, and ValueError if sessionId
-        is not a 64-character ID, or the Profile-Key is missing or malformed
-        as for createLinkSession.
+        Raises ValueError if params is not a dict, if sessionId is not a
+        64-character ID, or if the Profile-Key is malformed as for
+        createLinkSession.
         """
         options = _link_session_options('getLinkSession', params)
         session_id = _link_session_id('getLinkSession', options)
-        headers = _link_session_headers('getLinkSession', self.headers, options)
+        headers = _link_session_headers('getLinkSession', self.headers, options, required=False)
         return doGet("profiles/link-sessions/" + session_id, None, headers)
 
     def revokeLinkSession(self, data=None):
         """Revoke a link session, so its linking URL stops working. See https://www.ayrshare.com/docs/apis/profiles/revoke-link-session
 
         Revoking twice succeeds, so a retry is safe. data: {'sessionId': ...}
-        from createLinkSession, and optionally 'profileKey', sent as the
-        Profile-Key header for this call only.
+        from createLinkSession. No Profile-Key is needed, as for
+        getLinkSession.
 
-        Raises TypeError if data is not a dict, and ValueError if sessionId is
-        not a 64-character ID, or the Profile-Key is missing or malformed as
-        for createLinkSession.
+        Raises ValueError if data is not a dict, if sessionId is not a
+        64-character ID, or if the Profile-Key is malformed as for
+        createLinkSession.
         """
         options = _link_session_options('revokeLinkSession', data)
         session_id = _link_session_id('revokeLinkSession', options)
-        headers = _link_session_headers('revokeLinkSession', self.headers, options)
+        headers = _link_session_headers('revokeLinkSession', self.headers, options, required=False)
         return doDelete("profiles/link-sessions/" + session_id, None, headers)
     
     def unlinkSocial(self, data=None):
