@@ -3,7 +3,7 @@ from setuptools import setup, find_packages
 
 HERE = pathlib.Path(__file__).parent
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 PACKAGE_NAME = 'social-post-api'
 AUTHOR = 'Ayrshare'
 AUTHOR_EMAIL = 'support@ayrshare.com'
@@ -35,5 +35,5 @@ setup(name=PACKAGE_NAME,
       author_email=AUTHOR_EMAIL,
       url=URL,
       install_requires=INSTALL_REQUIRES,
-      packages=find_packages()
+      packages=find_packages(exclude=['tests', 'tests.*'])
       )

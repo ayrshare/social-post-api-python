@@ -1,6 +1,6 @@
 # Social Media APIs for Posting, Scheduling, and Analytics
 
-![Ayrshare logo](https://www.ayrshare.com/wp-content/uploads/2020/08/ayr-logo-2156-reduced.png)
+![Ayrshare](https://raw.githubusercontent.com/ayrshare/social-post-api-python/main/images/ayrshare-logo.png)
 
 The Social Media API is a Python wrapper SDK for [Ayrshare's APIs](https://www.ayrshare.com). While most capabilities are supported, this Python wrapper is not as feature complete as the [REST API](https://www.ayrshare.com/docs/introduction).
 
@@ -24,17 +24,13 @@ To verify your install (no API key required): `python smoke_test.py`
 
 **1.** Create a free [Ayrshare account](https://app.ayrshare.com).
 
-   ![alt Social Accounts Setup](https://www.ayrshare.com/wp-content/uploads/Ayrshare-login.png)
+   ![Create a free Ayrshare account](https://raw.githubusercontent.com/ayrshare/social-post-api-python/main/images/signup.png)
 
 **2.** Enable your social media accounts such as X/Twitter, Facebook, LinkedIn, Reddit, Instagram, Google Business Profile, Telegram, TikTok, or YouTube in the Ayrshare dashboard.
 
-   ![alt Social Accounts Setup](https://www.ayrshare.com/wp-content/uploads/Ayrshare-social-linking.png)
-  
 **3.** Copy your API Key from the Ayrshare dashboard. Used for authentication.
 
-   ![alt API Key](https://www.ayrshare.com/wp-content/uploads/Ayrshare-API-key.png)
-
-**X/Twitter:** Posting via this SDK requires your own X Developer App consumer key and secret (Bring-Your-Own-Keys / BYOK). Use `social.set_twitter_byo(api_key, api_secret)` — see **[X/Twitter Bring-Your-Own-Keys (BYO)](#xtwitter-bring-your-own-keys-byo)** below and the [X/Twitter BYO setup guide](https://docs.ayrshare.com/dashboard/connect-social-accounts/x-twitter-byo-keys).
+**X/Twitter:** Posting to X needs your own X app's OAuth 2.0 Client ID and Client Secret. Use `social.set_twitter_oauth2(client_id, client_secret)`. See [X/Twitter Credentials](#xtwitter-credentials-bring-your-own-keys) below and the [X setup guide](https://docs.ayrshare.com/x-api-setup).
 
 ## Getting Started
 
@@ -47,41 +43,101 @@ from ayrshare import SocialPost
 social = SocialPost('DJED-DKEP-SJWK-WJKS') # get an API Key at ayrshare.com
 ```
 
-### X/Twitter Bring-Your-Own-Keys (BYO)
+### X/Twitter Credentials (Bring Your Own Keys)
 
-*(Same requirement is often called **BYOK** — bring your own key.)*
+X/Twitter calls through Ayrshare need your own X app's credentials. Set them once on the `SocialPost` instance and every later request sends them, not only `post`.
 
-As of **March 31, 2026**, posting and other X/Twitter actions through Ayrshare **require** your own X Developer App consumer key and secret in the outbound API request — Ayrshare enforces this on every X-bound call. Call `social.set_twitter_byo(api_key, api_secret)` once on the instance; afterwards **every request** issued by this `SocialPost` client includes the headers `X-Twitter-OAuth1-Api-Key` and `X-Twitter-OAuth1-Api-Secret` per the [official BYO docs](https://docs.ayrshare.com/dashboard/connect-social-accounts/x-twitter-byo-keys).
+Use your X app's OAuth 2.0 **Client ID** and **Client Secret**. X apps created on or after December 1, 2026 can post only with this pair. X shows the Client Secret once, when you set up user authentication, and the Client ID is on your app's **Keys & Tokens** page. See the [X setup guide](https://docs.ayrshare.com/x-api-setup).
 
 ``` python
+import os
 from ayrshare import SocialPost
 
-social = SocialPost(API_KEY)
-social.set_twitter_byo(MY_X_API_KEY, MY_X_API_SECRET)
+social = SocialPost(os.environ['AYRSHARE_API_KEY'])
+social.set_twitter_oauth2(os.environ['X_CLIENT_ID'], os.environ['X_CLIENT_SECRET'])
 
-social.post({"post": "Hello from BYO", "platforms": ["twitter"]})
+social.post({'post': 'Hello from my own X app', 'platforms': ['twitter']})
 ```
 
-Multi-tenant rotation:
+`set_twitter_oauth2(client_id, client_secret)` sends the `X-Twitter-OAuth2-Client-Id` and `X-Twitter-OAuth2-Client-Secret` headers. It raises `ValueError` if either value is `None`, empty or not a string, or has a space, line break or non-ASCII character. So it never sends half a pair or an empty header. `clear_twitter_oauth2()` stops sending them. Both return the instance, so you can chain them.
+
+Keep the Client Secret in an environment variable or a secret manager, and never commit it.
+
+Most accounts use one X app for all their users. If you use several X apps from one instance, clear both pairs before you set the next app's keys. Then the instance never sends the previous app's keys, even if `set_twitter_oauth2` raises or that app used the API Key pair:
 
 ``` python
-social.set_twitter_byo(tenant_a_key, tenant_a_secret)
-social.post({"post": "Hello from BYO", "platforms": ["twitter"]})
+social.clear_twitter_byo().clear_twitter_oauth2().set_twitter_oauth2(app_a_client_id, app_a_client_secret)
+social.post({'post': 'Hello from app A', 'platforms': ['twitter']})
 
-social.clear_twitter_byo().set_twitter_byo(tenant_b_key, tenant_b_secret)
-social.post({"post": "Hello from BYO", "platforms": ["twitter"]})
+social.clear_twitter_byo().clear_twitter_oauth2().set_twitter_oauth2(app_b_client_id, app_b_client_secret)
+social.post({'post': 'Hello from app B', 'platforms': ['twitter']})
 ```
+
+#### Moving from the API Key and API Secret (OAuth 1.0a, deprecated)
+
+If you change nothing, your code keeps working until **March 31, 2027**, when X turns OAuth 1.0a off for every app. After that, each X account still on OAuth 1.0a must link X again.
+
+`set_twitter_byo(api_key, api_secret)` and `clear_twitter_byo()` still work. They send the `X-Twitter-OAuth1-Api-Key` and `X-Twitter-OAuth1-Api-Secret` headers. `set_twitter_byo` is deprecated and emits a `DeprecationWarning`. Python can hide this warning. To always see it, run Python with `-W default::DeprecationWarning`.
+
+To move, replace the API Key pair with the Client ID and Client Secret of the **same X app**:
+
+``` python
+social.clear_twitter_byo().set_twitter_oauth2(os.environ['X_CLIENT_ID'], os.environ['X_CLIENT_SECRET'])
+```
+
+On the first X request that carries only the OAuth 2.0 pair, Ayrshare moves that X account to OAuth 2.0. Soon after, it moves your other X accounts linked with the same X app in the background, so one request can move them all. Most accounts don't need to link X again. If an account can't move, the request returns `419` and the `message` says why.
+
+- **Check your keys with one request.** If Ayrshare can't move the account, nothing moves and the request fails. If it returns `419` or `556`, switch back with `social.clear_twitter_oauth2().set_twitter_byo(api_key, api_secret)` to keep posting. Check your Client ID and Client Secret, then wait about 15 minutes before you try again. If the `message` says X operations require your own API credentials, send one X request with the API Key pair, then try the Client ID pair again.
+- **Use the same X app.** A Client ID from a different X app returns `419` and doesn't move the account. That account must link X again with the new app.
+- **Don't rotate the Client Secret after you move.** Every account that moved stops working with a new secret and must link X again. If you need a new Client Secret, create it before you switch.
+
+#### Sending both pairs
+
+If you set both pairs, the SDK sends all four headers and Ayrshare picks the pair:
+
+| X account | Pair Ayrshare uses |
+| --- | --- |
+| Linked with OAuth 2.0 | The Client ID and Client Secret. They must match the app the account was linked with. The API Key pair is not checked. |
+| Linked with OAuth 1.0a | The API Key and API Secret. That request **does not move** the account to OAuth 2.0. The account still moves when another of your accounts on the same X app moves. |
+| New link with `createLinkSession` or `generateJWT` | The Client ID and Client Secret. |
+
+To move your accounts, send only the OAuth 2.0 pair.
+
+#### Linking X accounts
+
+`createLinkSession` and `generateJWT` send the same headers, so on an instance with `set_twitter_oauth2`, the linking URL uses your X app with no extra fields. You can instead pass the pair in the body as `twitterClientId` and `twitterClientSecret`, for example to create links for different X apps from one instance:
+
+``` python
+import os
+
+social.createLinkSession({
+    'profileKey': 'JI9s-kJII-9283-OMKM',
+    'twitterClientId': os.environ['X_CLIENT_ID'],
+    'twitterClientSecret': os.environ['X_CLIENT_SECRET'],
+})
+```
+
+When the body has a complete pair, the SDK leaves off the instance's header pair of the same kind on that request, so the API doesn't refuse a duplicate pair (error `434`). This includes the deprecated `twitterApiKey` and `twitterApiSecret` body fields. A header pair of the other kind is still sent. The API prefers a Client ID pair, so an API Key pair in the body next to an instance with `set_twitter_oauth2` still links through OAuth 2.0. Later requests still send the headers.
+
+After the user links X, every X request still needs the headers.
+
+#### Errors
+
+- `code: 419`: Ayrshare couldn't use the X credentials on the request. For example, none or only half a pair were sent, they don't match the X app the account was linked with, or X refused to move the account to OAuth 2.0. The `message` says which.
+- `code: 556`: X is briefly unavailable. Try again later.
+- `code: 272`: Ayrshare couldn't verify the X account with your keys, for example after the Client Secret was rotated. The `message` says what to do. Often the account must link X again.
+- `code: 188` from `createLinkSession` or `generateJWT`: the Client ID pair for the link is incomplete or not valid, for example only `twitterClientId` was sent. The `message` says which.
 
 ### History, Post, Delete Example
 
-This example posts to Twitter, Facebook, and LinkedIn. You need a free [Ayrshare](https://www.ayrshare.com) API key and those networks enabled in the dashboard. **Twitter requires BYO** — use your X app’s consumer key and secret (same as in the **X/Twitter BYO** section above).
+This example posts to Twitter, Facebook, and LinkedIn. You need a free [Ayrshare](https://www.ayrshare.com) API key and those networks enabled in the dashboard. **X/Twitter needs your own X app's credentials**, as described in [X/Twitter Credentials](#xtwitter-credentials-bring-your-own-keys) above.
 
 ``` python
 from ayrshare import SocialPost
 social = SocialPost('8jKj782Aw8910dCN') # get an API Key at ayrshare.com
 
-# Required for X/Twitter in `platforms` (BYO / BYOK)
-social.set_twitter_byo('YOUR_X_CONSUMER_KEY', 'YOUR_X_CONSUMER_SECRET')
+# Required for X/Twitter in `platforms`
+social.set_twitter_oauth2('YOUR_X_CLIENT_ID', 'YOUR_X_CLIENT_SECRET')
 
 postResult = social.post({'post': 'Nice Posting 2', 'platforms': ['twitter', 'facebook', 'linkedin']})
 print(postResult)
@@ -123,7 +179,7 @@ postResponse = social.post({
 })
 ```
 
-If `"twitter"` is included in `platforms`, call `social.set_twitter_byo(x_consumer_key, x_consumer_secret)` before `post` (and any other X-related calls you make with the same client). See [X/Twitter Bring-Your-Own-Keys (BYO)](#xtwitter-bring-your-own-keys-byo).
+If `"twitter"` is included in `platforms`, call `social.set_twitter_oauth2(x_client_id, x_client_secret)` before `post` and any other X calls you make with the same instance. See [X/Twitter Credentials](#xtwitter-credentials-bring-your-own-keys).
 
 ### Delete
 
@@ -417,17 +473,54 @@ deleteProfileResponse = social.deleteProfile({
   })
 ```
 
+### Create a Link Session
+
+Create a URL your user opens to link their social accounts to a User Profile. This is the recommended way to create a linking URL: it needs no private key, and you can check or revoke the link before it expires. See the [create link session endpoint](https://www.ayrshare.com/docs/apis/profiles/create-link-session) for more details. For X, see [Linking X accounts](#linking-x-accounts).
+
+``` python
+profile_key = 'JI9s-kJII-9283-OMKM'
+
+session = social.createLinkSession({
+    'profileKey': profile_key, # Optional: the User Profile. Defaults to the key set with setProfileKey.
+    'expiresIn': 60, # Optional: minutes until the link expires. Requires the Max Pack.
+})
+url = session['url'] # Send this to your user. Treat it like a password.
+session_id = session['sessionId'] # Keep this to check or revoke the link.
+```
+
+A `profileKey` is sent as the `Profile-Key` header for that call only, never in the body. Pass it as `profileKey`: other spellings raise `ValueError`. So does an argument that isn't a dict, for all three link-session methods. The method raises `ValueError` before any request if there is no Profile-Key, or if it has a space, line break or non-ASCII character.
+
+### Get a Link Session
+
+Check whether the link is `pending`, `active`, `expired` or `revoked`, and which networks your user connected with it. See the [get link session endpoint](https://www.ayrshare.com/docs/apis/profiles/get-link-session) for more details.
+
+``` python
+state = social.getLinkSession({'sessionId': session_id})
+```
+
+### Revoke a Link Session
+
+Stop a link from working before it expires. Revoking twice succeeds, so a retry is safe. Accounts already connected stay connected. See the [revoke link session endpoint](https://www.ayrshare.com/docs/apis/profiles/revoke-link-session) for more details.
+
+``` python
+social.revokeLinkSession({'sessionId': session_id})
+```
+
+Getting and revoking need no Profile-Key: the API finds the session by its ID and your API key, and returns `404` for a session that isn't yours. If you pass a `profileKey` or called `setProfileKey`, it is still sent, and the API refuses one that isn't valid (error `144`). They raise `ValueError` if `sessionId` isn't the 64-character ID from `createLinkSession`.
+
 ### Generate a JWT URL
 
-Generate a JWT Token and URL used for authorizing a user's access to the Social Account linking page. See the [generate JWT endpoint](https://www.ayrshare.com/docs/apis/profiles/generate-jwt) for more details.
+The older way to create a linking URL. The API has deprecated it, with no removal date, and it keeps working. Use `createLinkSession` for new code. See the [generate JWT endpoint](https://www.ayrshare.com/docs/apis/profiles/generate-jwt) for more details. For X, see [Linking X accounts](#linking-x-accounts).
 
 ``` python
 generateJWTResponse = social.generateJWT({
-    'domain': 'mydomain',
-    'privateKey': 'private key data...',
     'profileKey': 'JI9s-kJII-9283-OMKM',
   })
 ```
+
+`privateKey` is no longer needed: the API accepts and ignores it, so existing code keeps working. `domain` is optional.
+
+The link is for the `profileKey` in the body. On that request, the SDK leaves off the Profile-Key set with `setProfileKey`, because the API would use it instead.
 
 ### Update Profile
 

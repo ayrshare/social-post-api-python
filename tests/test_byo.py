@@ -1,4 +1,5 @@
 import unittest
+import warnings
 
 from ayrshare import SocialPost
 
@@ -8,6 +9,14 @@ SECRET_HEADER = 'X-Twitter-OAuth1-Api-Secret'
 
 
 class TwitterBYOHeadersTest(unittest.TestCase):
+    # set_twitter_byo is deprecated (tests/test_x_oauth2.py checks the warning).
+    # These tests pin its 1.3.0 behaviour, so they silence the warning.
+    def setUp(self):
+        catcher = warnings.catch_warnings()
+        catcher.__enter__()
+        self.addCleanup(catcher.__exit__, None, None, None)
+        warnings.simplefilter('ignore', DeprecationWarning)
+
     def test_headers_absent_when_byo_never_set(self):
         social = SocialPost('API_KEY')
         self.assertNotIn(KEY_HEADER, social.headers)
