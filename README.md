@@ -117,7 +117,7 @@ social.createLinkSession({
 })
 ```
 
-When the body has a complete pair, the link uses it. On that request, the SDK leaves off the instance's X headers that would compete with it, so the API doesn't refuse a duplicate pair (error `434`). This includes the deprecated `twitterApiKey` and `twitterApiSecret` body fields. Later requests still send the headers.
+When the body has a complete pair, the SDK leaves off the instance's header pair of the same kind on that request, so the API doesn't refuse a duplicate pair (error `434`). This includes the deprecated `twitterApiKey` and `twitterApiSecret` body fields. A header pair of the other kind is still sent. The API prefers a Client ID pair, so an API Key pair in the body next to an instance with `set_twitter_oauth2` still links through OAuth 2.0. Later requests still send the headers.
 
 After the user links X, every X request still needs the headers.
 

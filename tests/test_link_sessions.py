@@ -107,11 +107,11 @@ class CreateLinkSessionTest(MockedHttpTestCase):
         headers, _, _ = self.sent('post')
         self.assertEqual(x_headers(headers), {API_KEY_HEADER: 'ak', API_SECRET_HEADER: 'as'})
 
-    def test_body_api_key_pair_leaves_every_x_header_off_when_both_header_pairs_are_set(self):
+    def test_body_api_key_pair_keeps_client_id_headers_when_both_header_pairs_are_set(self):
         social = set_oauth1_quietly(profile().set_twitter_oauth2('cid', 'csec'), 'ak', 'as')
         social.createLinkSession({'twitterApiKey': 'body-ak', 'twitterApiSecret': 'body-as'})
         headers, _, _ = self.sent('post')
-        self.assertEqual(x_headers(headers), {})
+        self.assertEqual(x_headers(headers), {CLIENT_ID_HEADER: 'cid', CLIENT_SECRET_HEADER: 'csec'})
 
     def test_refuses_a_body_that_is_not_a_dict(self):
         for bad in ([], 'expiresIn=5', 5):
@@ -133,8 +133,17 @@ class CreateLinkSessionTest(MockedHttpTestCase):
         self.assertEqual(body['twitterClientId'], 'body-cid')
         self.assertEqual(social.headers[CLIENT_ID_HEADER], 'cid')
 
-    def test_body_api_key_pair_wins_over_instance_oauth2_headers(self):
+    def test_body_api_key_pair_keeps_the_instance_oauth2_headers(self):
+        # The API prefers the header Client ID pair, so the new account links
+        # through OAuth 2.0 and keeps working after X turns OAuth 1.0a off.
         social = profile().set_twitter_oauth2('cid', 'csec')
+        social.createLinkSession({'twitterApiKey': 'body-ak', 'twitterApiSecret': 'body-as'})
+        headers, _, body = self.sent('post')
+        self.assertEqual(x_headers(headers), {CLIENT_ID_HEADER: 'cid', CLIENT_SECRET_HEADER: 'csec'})
+        self.assertEqual(body['twitterApiKey'], 'body-ak')
+
+    def test_body_api_key_pair_leaves_the_api_key_headers_off(self):
+        social = set_oauth1_quietly(profile(), 'ak', 'as')
         social.createLinkSession({'twitterApiKey': 'body-ak', 'twitterApiSecret': 'body-as'})
         headers, _, _ = self.sent('post')
         self.assertEqual(x_headers(headers), {})

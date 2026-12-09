@@ -25,11 +25,9 @@ _X_OAUTH2_HEADERS = frozenset(name.lower() for name in (
     _X_OAUTH2_CLIENT_SECRET,
 ))
 
-# Every X credential header the API reads, lower-cased. It includes the
-# optional OAuth 1.0a access token pair, which this SDK has no setter for.
-_X_CREDENTIAL_HEADERS = frozenset(name.lower() for name in (
-    _X_OAUTH2_CLIENT_ID,
-    _X_OAUTH2_CLIENT_SECRET,
+# The OAuth 1.0a headers, lower-cased: the API Key pair and the optional
+# access token pair, which this SDK has no setter for.
+_X_OAUTH1_HEADERS = frozenset(name.lower() for name in (
     _X_OAUTH1_API_KEY,
     _X_OAUTH1_API_SECRET,
     'X-Twitter-OAuth1-Access-Token',
@@ -88,14 +86,15 @@ def _has_pair(mapping, first, second):
 
 
 def _link_headers(headers, data):
-    """The headers generateJWT sends for this body.
+    """The headers generateJWT and createLinkSession send for this body.
 
-    A complete X key pair in the body is used for the link, so the X headers
-    that would compete with it are left off: the same kind of pair in both
-    places makes the API refuse the request (error 434), and a header Client ID
-    pair would win over a body API Key pair. A complete API Key header pair
-    stays on next to a body Client ID pair: the API uses the Client ID pair,
-    or the API Key pair when it can't use OAuth 2.0 for the link.
+    A complete X key pair in the body is used for the link, so the header pair
+    of the same kind is left off: the same kind of pair in both places makes
+    the API refuse the request (error 434). A complete header pair of the
+    other kind stays on. The API prefers a Client ID pair, so a body API Key
+    pair next to a header Client ID pair still links through OAuth 2.0, which
+    keeps working after X turns OAuth 1.0a off. Half a header pair of the
+    other kind is left off, since the API would refuse it.
     """
     if not isinstance(data, dict):
         return headers
@@ -103,11 +102,14 @@ def _link_headers(headers, data):
     body_oauth1 = _has_pair(data, 'twitterApiKey', 'twitterApiSecret')
     if not (body_oauth2 or body_oauth1):
         return headers
-    drop = _X_CREDENTIAL_HEADERS
     lowered = {name.lower(): value for name, value in headers.items()}
+    header_oauth2 = _has_pair(lowered, _X_OAUTH2_CLIENT_ID.lower(), _X_OAUTH2_CLIENT_SECRET.lower())
     header_oauth1 = _has_pair(lowered, _X_OAUTH1_API_KEY.lower(), _X_OAUTH1_API_SECRET.lower())
-    if header_oauth1 and not body_oauth1:
-        drop = _X_OAUTH2_HEADERS
+    drop = set()
+    if body_oauth2 or not header_oauth2:
+        drop |= _X_OAUTH2_HEADERS
+    if body_oauth1 or not header_oauth1:
+        drop |= _X_OAUTH1_HEADERS
     return {name: value for name, value in headers.items() if name.lower() not in drop}
 
 

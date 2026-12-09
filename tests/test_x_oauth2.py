@@ -358,16 +358,45 @@ class GenerateJWTTest(MockedHttpTestCase):
         self.assertNotIn(API_KEY_HEADER, headers)
         self.assertEqual(social.headers[API_KEY_HEADER], 'ak')
 
-    def test_body_api_key_pair_wins_over_instance_oauth2_headers(self):
-        # Left to itself the API would refuse the API Key pair in both places
-        # (error 434), and would prefer the header Client ID pair over the
-        # body. The SDK leaves both header pairs off, so the body pair is used.
+    def test_body_api_key_pair_keeps_the_instance_oauth2_headers(self):
+        # Only the API Key header pair would make the API refuse the call
+        # (error 434), so only it is left off. The API prefers the header
+        # Client ID pair, so the link uses OAuth 2.0, which outlives OAuth 1.0a.
         social = SocialPost('API_KEY').set_twitter_oauth2('cid', 'csec')
         set_oauth1_quietly(social, 'ak', 'as')
         social.generateJWT(self.body(twitterApiKey='body-ak', twitterApiSecret='body-as'))
+        headers, _, payload = self.sent('post')
+        self.assertEqual(x_headers(headers), {CLIENT_ID_HEADER: 'cid', CLIENT_SECRET_HEADER: 'csec'})
+        self.assertEqual(payload['twitterApiKey'], 'body-ak')
+        self.assertEqual(social.headers[API_KEY_HEADER], 'ak')
+
+    def test_body_api_key_pair_leaves_the_api_key_headers_off(self):
+        social = SocialPost('API_KEY')
+        set_oauth1_quietly(social, 'ak', 'as')
+        social.headers['X-Twitter-OAuth1-Access-Token'] = 'at'
+        social.generateJWT(self.body(twitterApiKey='body-ak', twitterApiSecret='body-as'))
         headers, _, _ = self.sent('post')
-        for name in X_HEADERS:
-            self.assertNotIn(name, headers)
+        self.assertEqual(x_headers(headers), {})
+
+    def test_body_api_key_pair_keeps_oauth2_headers_set_by_hand_in_any_case(self):
+        social = SocialPost('API_KEY')
+        social.headers['x-twitter-oauth2-client-id'] = 'cid'
+        social.headers['X-TWITTER-OAUTH2-CLIENT-SECRET'] = 'csec'
+        social.headers['x-twitter-oauth1-api-key'] = 'ak'
+        social.headers['X-TWITTER-OAUTH1-API-SECRET'] = 'as'
+        social.generateJWT(self.body(twitterApiKey='body-ak', twitterApiSecret='body-as'))
+        headers, _, _ = self.sent('post')
+        self.assertEqual(x_headers(headers), {'x-twitter-oauth2-client-id': 'cid',
+                                              'X-TWITTER-OAUTH2-CLIENT-SECRET': 'csec'})
+
+    def test_body_api_key_pair_drops_half_a_client_id_header_pair(self):
+        # Half a pair would make the API refuse the link, so it goes too.
+        social = SocialPost('API_KEY')
+        social.headers[CLIENT_ID_HEADER] = 'cid'
+        social.generateJWT(self.body(twitterApiKey='body-ak', twitterApiSecret='body-as'))
+        headers, _, _ = self.sent('post')
+        self.assertEqual(x_headers(headers), {})
+        self.assertEqual(social.headers[CLIENT_ID_HEADER], 'cid')
 
     def test_both_body_pairs_leave_every_x_header_off(self):
         social = SocialPost('API_KEY').set_twitter_oauth2('cid', 'csec')
