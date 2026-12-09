@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.4.0] Unreleased
+## [1.4.0] 2026-12-09
 
 - Added `set_twitter_oauth2(client_id, client_secret)` and `clear_twitter_oauth2()`. They send your X app's OAuth 2.0 Client ID and Client Secret as the `X-Twitter-OAuth2-Client-Id` and `X-Twitter-OAuth2-Client-Secret` headers on every request. `set_twitter_oauth2` raises `ValueError` if a value is missing, empty, not a string, or contains a space, line break or non-ASCII character.
 - Deprecated `set_twitter_byo(api_key, api_secret)`. It still sends the OAuth 1.0a headers and now emits a `DeprecationWarning`, which fails builds that treat warnings as errors. X turns OAuth 1.0a off for every app on March 31, 2027. After that date, X accounts still on OAuth 1.0a must link X again.
@@ -11,6 +11,7 @@
 - Added `createLinkSession(data)`, `getLinkSession(params)` and `revokeLinkSession(data)` for the link session endpoints, the recommended way to create a linking URL. A link session needs no private key, and you can check or revoke it before it expires. A `profileKey` passed to these methods is sent as the `Profile-Key` header for that call only. `createLinkSession` needs a Profile-Key; `getLinkSession` and `revokeLinkSession` don't. `createLinkSession` handles X keys in the body the same way as `generateJWT`. The API has deprecated `generateJWT`, with no removal date. It keeps working and the SDK doesn't warn about it.
 - `generateJWT` with a `profileKey` in the body no longer sends the instance's `Profile-Key` header on that request. Before, on an instance with `setProfileKey`, the API used the header and linked the instance's profile, not the one in the body.
 - README: X/Twitter section rewritten for OAuth 2.0, with how to move from the API Key pair and what happens when both pairs are sent. New sections for the link session methods. The logo and the sign-up screenshot work again; two screenshots that no longer loaded are removed.
+- Packaging: the package no longer installs a top-level `tests` package next to `ayrshare`.
 
 No method was removed and no arguments changed. The only new failure is the warning, in builds that treat warnings as errors.
 
